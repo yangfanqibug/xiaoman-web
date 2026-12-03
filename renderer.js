@@ -791,11 +791,29 @@ window.App = (function () {
       return '<div class="icon-cell" data-url="' + s.url.replace(/"/g, '&quot;') + '" title="' + s.url + '">' +
         '<div class="ii fb web-ico" style="background:' + hashColor(host) + ';">' +
         '<span>' + label + '</span>' +
-        '<img src="https://icons.duckduckgo.com/ip3/' + host + '.ico" ' +
-        'onload="this.parentNode.classList.add(\'has-img\')" onerror="this.remove()">' +
+        '<img data-host="' + host + '" data-step="0" src="https://' + host + '/favicon.ico" alt="">' +
         '</div>' +
         '<div class="in">' + s.name + '</div></div>';
     }).join('') + '</div>';
+
+    /* 站点图标三档回退：站内 favicon → 图标源 → 首字母块 */
+    $$('.web-ico img', panel).forEach(function (img) {
+      img.addEventListener('load', function () {
+        if (img.naturalWidth > 1) img.parentNode.classList.add('has-img');
+        else img.dispatchEvent(new Event('error'));
+      });
+      img.addEventListener('error', function () {
+        if (img.dataset.step === '0') {
+          img.dataset.step = '1';
+          img.src = 'https://icons.duckduckgo.com/ip3/' + img.dataset.host + '.ico';
+        } else if (img.dataset.step === '1') {
+          img.dataset.step = '2';
+          img.src = 'https://www.google.com/s2/favicons?sz=64&domain=' + img.dataset.host;
+        } else {
+          img.remove();
+        }
+      });
+    });
 
     $$('.icon-cell', panel).forEach(function (n) {
       n.addEventListener('click', function () { window.api.open(n.dataset.url); });

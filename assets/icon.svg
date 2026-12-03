@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#4f6bff"/>
+      <stop offset="100%" stop-color="#8f6cf0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- 底：圆角方 -->
+  <rect width="256" height="256" rx="54" fill="url(#bg)"/>
+
+  <!-- 装满了，刚好齐到沿口，没有溢出来 -->
+  <path d="M 68 148 A 60 60 0 0 0 188 148 Z" fill="#ffffff"/>
+  <path d="M 56 148 H 200" stroke="#ffffff" stroke-width="13" stroke-linecap="round"/>
+</svg>
