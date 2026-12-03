@@ -523,6 +523,9 @@ window.App = (function () {
       $$('.recent-item', box2).forEach(function (n) {
         n.addEventListener('click', function () { window.api.open(n.dataset.path); });
       });
+    }).catch(function () {
+      var box3 = $('#woRecent');
+      if (box3) box3.innerHTML = '<div class="wo-hint">桌面暂时读不了</div>';
     });
   }
 
@@ -642,6 +645,9 @@ window.App = (function () {
       state.places = p;
       if (p.length) state.filePath = p[0].path;
       if (cb) cb();
+    }).catch(function () {
+      state.places = [];
+      if (cb) cb();
     });
   }
 
@@ -758,6 +764,9 @@ window.App = (function () {
             window.api.reveal(n.dataset.path);
           });
         });
+      }).catch(function () {
+        var body = panel.querySelector('.fbody');
+        if (body) body.innerHTML = '<div class="empty-tip">这个位置读不了，换个地方看看</div>';
       });
     });
   }
@@ -787,7 +796,7 @@ window.App = (function () {
 
     panel.innerHTML = '<div class="icon-grid">' + list.map(function (s) {
       var host = s.url.replace(/^https?:\/\//, '').split('/')[0];
-      var label = /[\u4e00-\u9fa5]/.test(s.name) ? s.name.slice(0, 2) : s.name.slice(0, 2).toUpperCase();
+      var label = /[\u4e00-\u9fa5]/.test(s.name) ? s.name.slice(0, 1) : s.name.slice(0, 2).toUpperCase();
       return '<div class="icon-cell" data-url="' + s.url.replace(/"/g, '&quot;') + '" title="' + s.url + '">' +
         '<div class="ii fb web-ico" style="background:' + hashColor(host) + ';">' +
         '<span>' + label + '</span>' +
@@ -796,22 +805,24 @@ window.App = (function () {
         '<div class="in">' + s.name + '</div></div>';
     }).join('') + '</div>';
 
-    /* 站点图标三档回退：站内 favicon → 图标源 → 首字母块 */
+    /* 站点图标多档回退：站内 favicon → favicon.im → duckduckgo → 首字母块 */
     $$('.web-ico img', panel).forEach(function (img) {
       img.addEventListener('load', function () {
         if (img.naturalWidth > 1) img.parentNode.classList.add('has-img');
         else img.dispatchEvent(new Event('error'));
       });
       img.addEventListener('error', function () {
-        if (img.dataset.step === '0') {
-          img.dataset.step = '1';
-          img.src = 'https://icons.duckduckgo.com/ip3/' + img.dataset.host + '.ico';
-        } else if (img.dataset.step === '1') {
-          img.dataset.step = '2';
-          img.src = 'https://www.google.com/s2/favicons?sz=64&domain=' + img.dataset.host;
-        } else {
-          img.remove();
-        }
+        var host = img.dataset.host;
+        var step = +(img.dataset.step || 0) + 1;
+        var srcs = [
+          'https://' + host + '/favicon.ico',
+          'https://favicon.im/' + host,
+          'https://icons.duckduckgo.com/ip3/' + host + '.ico',
+          'https://www.google.com/s2/favicons?sz=64&domain=' + host
+        ];
+        if (step >= srcs.length) { img.remove(); return; }
+        img.dataset.step = String(step);
+        img.src = srcs[step];
       });
     });
 
@@ -819,8 +830,9 @@ window.App = (function () {
       n.addEventListener('click', function () { window.api.open(n.dataset.url); });
       n.addEventListener('contextmenu', function (e) {
         e.preventDefault();
-        // 删除
         var url = n.dataset.url;
+        var site = db.sites.filter(function (x) { return x.url === url; })[0];
+        if (!confirm('从常用网址里移除「' + (site ? site.name : url) + '」？')) return;
         db.sites = db.sites.filter(function (x) { return x.url !== url; });
         persist();
         renderWeb(c);
@@ -877,6 +889,82 @@ window.App = (function () {
     });
   }
 
+  /* ---------------- 全局搜索 ---------------- */
+  var gsPanel = null;
+
+  function escHtml(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function closeSearchPanel() {
+    if (gsPanel) { gsPanel.remove(); gsPanel = null; }
+  }
+
+  function openSearchPanel(kw) {
+    var inp = $('#globalSearch');
+    if (!inp) return;
+    if (!state.apps && window.api.listApps) {
+      loadApps(function () { openSearchPanel(kw); });
+      return;
+    }
+    var rect = inp.getBoundingClientRect();
+    if (!gsPanel) {
+      gsPanel = el('div', 'gs-panel');
+      document.body.appendChild(gsPanel);
+      gsPanel.addEventListener('click', function (e) {
+        var r = e.target.closest('.gs-row');
+        if (!r) return;
+        var act = r.dataset.act, val = r.dataset.val;
+        closeSearchPanel();
+        $('#globalSearch').value = '';
+        state.appQuery = '';
+        if (act === 'app') window.api.open(val);
+        else if (act === 'site') window.api.open(val);
+        else if (act === 'todo') switchView('calendar');
+      });
+    }
+    gsPanel.style.left = rect.left + 'px';
+    gsPanel.style.top = (rect.bottom + 8) + 'px';
+    gsPanel.style.width = Math.max(340, rect.width) + 'px';
+
+    function row(text, sub, act, val) {
+      return '<div class="gs-row" data-act="' + act + '" data-val="' + escHtml(val) + '">' +
+        '<span class="gs-t">' + escHtml(text) + '</span>' +
+        (sub ? '<span class="gs-s">' + escHtml(sub) + '</span>' : '') + '</div>';
+    }
+
+    var apps = (state.apps || []).filter(function (a) {
+      return a.name.toLowerCase().indexOf(kw) !== -1;
+    }).slice(0, 5);
+
+    var sites = db.sites.filter(function (s) {
+      return s.name.toLowerCase().indexOf(kw) !== -1 || s.url.toLowerCase().indexOf(kw) !== -1;
+    }).slice(0, 5);
+
+    var todos = db.todos.filter(function (t) {
+      return t.text.toLowerCase().indexOf(kw) !== -1;
+    }).slice(0, 5);
+
+    var html = '';
+    if (apps.length) {
+      html += '<div class="gs-g"><h6>应 用</h6>' + apps.map(function (a) {
+        return row(a.name, a.cat || '', 'app', a.path);
+      }).join('') + '</div>';
+    }
+    if (sites.length) {
+      html += '<div class="gs-g"><h6>网 页</h6>' + sites.map(function (s) {
+        return row(s.name, s.url.replace(/^https?:\/\//, '').split('/')[0], 'site', s.url);
+      }).join('') + '</div>';
+    }
+    if (todos.length) {
+      html += '<div class="gs-g"><h6>待 办</h6>' + todos.map(function (t) {
+        return row(t.text, t.date ? t.date.slice(5).replace('-', '/') : '未安排', 'todo', t.id);
+      }).join('') + '</div>';
+    }
+
+    gsPanel.innerHTML = html || '<div class="gs-empty">没找到「' + escHtml(kw) + '」相关的东西</div>';
+  }
+
   /* ---------------- 启动 ---------------- */
   function boot() {
     $$('.nav-item').forEach(function (b) {
@@ -891,14 +979,36 @@ window.App = (function () {
     $('#wmax').addEventListener('click', function () { window.api.max(); });
     $('#wclose').addEventListener('click', function () { window.api.close(); });
 
+    if (load('theme', 'cool') === 'warm') document.body.classList.add('warm');
+
     $('#btnTheme').addEventListener('click', function () {
-      document.body.classList.toggle('warm');
+      var warm = document.body.classList.toggle('warm');
+      save('theme', warm ? 'warm' : 'cool');
     });
 
     $('#globalSearch').addEventListener('input', function (e) {
-      var v = e.target.value.trim().toLowerCase();
-      state.appQuery = v;
-      if (state.view === 'apps') renderApps($('#content'));
+      var v = e.target.value.trim();
+      state.appQuery = v.toLowerCase();
+      if (v) openSearchPanel(v.toLowerCase());
+      else closeSearchPanel();
+    });
+
+    $('#globalSearch').addEventListener('focus', function (e) {
+      if (e.target.value.trim()) openSearchPanel(e.target.value.trim().toLowerCase());
+    });
+
+    $('#globalSearch').addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { closeSearchPanel(); e.target.blur(); }
+      if (e.key === 'Enter' && gsPanel) {
+        var first = gsPanel.querySelector('.gs-row');
+        if (first) first.click();
+      }
+    });
+
+    document.addEventListener('mousedown', function (e) {
+      if (!gsPanel) return;
+      if (e.target === $('#globalSearch') || gsPanel.contains(e.target)) return;
+      closeSearchPanel();
     });
 
     switchView('workbench');

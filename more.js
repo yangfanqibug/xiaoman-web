@@ -19,6 +19,13 @@
 
   var MONTH_NAMES = ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'];
 
+  function prettyDate(key) {
+    var p = key.split('-');
+    var d = new Date(+p[0], +p[1] - 1, +p[2]);
+    var w = ['日', '一', '二', '三', '四', '五', '六'][d.getDay()];
+    return (+p[1]) + ' 月 ' + (+p[2]) + ' 日 · 周' + w;
+  }
+
   function renderCalendar(c) {
     c.innerHTML = '';
     var head = el('div', 'view-head');
@@ -79,7 +86,7 @@
     function itemHtml(t, cls) {
       return '<div class="g-item ' + cls + ' ' + (t.done ? 'done' : '') + '" data-id="' + t.id + '">' +
         '<div class="cb"></div><span>' + t.text.replace(/</g, '&lt;') + '</span>' +
-        (t.date ? '<span class="gd">' + t.date.slice(5) + '</span>' : '<span class="gd">未安排</span>') +
+        (t.date ? '<span class="gd">' + t.date.slice(5).replace('-', '/') + '</span>' : '<span class="gd">未安排</span>') +
         '</div>';
     }
 
@@ -104,7 +111,7 @@
           : '<div style="font-size:11.5px;color:var(--faint);padding:4px 2px;">今天还没有安排</div>') + '</div>';
 
       if (sel !== today) {
-        html += '<div class="group"><h4>' + sel + ' · ' + selDay.length + '</h4>' +
+        html += '<div class="group"><h4>' + prettyDate(sel) + ' · ' + selDay.length + '</h4>' +
           (selDay.length ? selDay.map(function (t) { return itemHtml(t, ''); }).join('')
             : '<div style="font-size:11.5px;color:var(--faint);padding:4px 2px;">这一天还没有安排</div>') + '</div>';
       }
@@ -183,7 +190,8 @@
       : '<div class="empty-tip">还没有习惯，点右上角新增一个</div>';
 
     var right = el('div', 'card habit-right');
-    right.innerHTML = '<div class="big" id="habitToday">—</div><div class="lab">今天完成</div>';
+    right.innerHTML = '<div class="big" id="habitToday">—</div><div class="lab">今天完成</div>' +
+      '<div class="hlab">最近 7 天</div><div class="habit-week" id="habitWeek"></div>';
 
     wrap.appendChild(left);
     wrap.appendChild(right);
@@ -197,7 +205,26 @@
         total += h.target;
         done += Math.min(n, h.target);
       });
-      $('#habitToday').textContent = done + ' / ' + total;
+      var tEl = $('#habitToday');
+      if (tEl) tEl.textContent = done + ' / ' + total;
+
+      var wk = $('#habitWeek');
+      if (!wk) return;
+      var cols = '';
+      for (var i = 6; i >= 0; i--) {
+        var d = new Date();
+        d.setDate(d.getDate() - i);
+        var k = ymd(d);
+        var dn = 0, tt = 0;
+        db.habits.forEach(function (h) {
+          tt += h.target;
+          dn += Math.min((h.logs && h.logs[k]) || 0, h.target);
+        });
+        var p = tt ? Math.round(dn / tt * 100) : 0;
+        cols += '<div class="habit-col"><div class="habit-bar"><i style="height:' + p + '%"></i></div>' +
+          '<div class="d">' + (i === 0 ? '今' : (d.getMonth() + 1) + '/' + d.getDate()) + '</div></div>';
+      }
+      wk.innerHTML = cols;
     }
     updateRight();
 
@@ -302,6 +329,7 @@
             (course.teacher ? '<div class="ct">' + course.teacher + '</div>' : '') +
             (course.room ? '<div class="cr">' + course.room + '</div>' : '');
         } else {
+          cell.classList.add('empty');
           cell.dataset.day = day;
           cell.dataset.start = p.n;
         }
@@ -428,15 +456,19 @@
       '<button class="btn ghost" id="pomoSkip">跳过</button></div>' +
       '<div class="pomo-noise"><button class="btn ghost" id="pomoNoise">背景音 · 关</button>' +
       '<span class="nlab">雨声白噪音，帮你更快进入状态</span></div>' +
-      '<div class="pomo-stat" style="margin-top:16px;text-align:center;"><span class="big" id="pomoRound">第 0 / 4 轮</span></div>';
+      '<div class="pomo-round" id="pomoRound">第 0 / 4 轮</div><div class="pomo-dots" id="pomoDots"></div>';
 
     var sideCard = el('div', 'card');
     sideCard.innerHTML =
       '<div class="pomo-stat"><div class="big" id="pomoCount">0</div><div class="lab">今天的番茄数</div></div>' +
       '<div style="height:18px;"></div>' +
       '<div class="pomo-stat"><div class="big" id="pomoMin">0</div><div class="lab">专注分钟</div></div>' +
-      '<div style="height:22px;border-top:1px solid var(--line);padding-top:16px;font-size:11.5px;color:var(--dim);line-height:2;">' +
-      '专注 25 分钟<br>短休息 5 分钟<br>长休息 15 分钟<br>完成 4 轮后长休息一次</div>';
+      '<div style="margin-top:18px;border-top:1px solid var(--line);padding-top:14px;font-size:11.5px;color:var(--dim);line-height:2;">' +
+      '专注 25 分钟<br>短休息 5 分钟<br>长休息 15 分钟<br>完成 4 轮后长休息一次</div>' +
+      '<div class="pomo-tips"><div class="tip-t">小 贴 士</div>' +
+      '<div class="tip-i">一次只做一件事，25 分钟专心做完</div>' +
+      '<div class="tip-i">做完 4 轮再长休息，别硬撑</div>' +
+      '<div class="tip-i">休息时站起来走两步，眼睛也歇一下</div></div>';
 
     wrap.appendChild(mainCard);
     wrap.appendChild(sideCard);
@@ -444,6 +476,11 @@
 
     if (window.__pomoTimer) clearInterval(window.__pomoTimer);
     if (pomo.running) startTick();
+
+    var st0 = $('#pomoStart');
+    if (st0) st0.textContent = pomo.running ? '暂停' : (pomo.left < pomo.total ? '继续' : '开始');
+    var stt0 = $('#pomoState');
+    if (stt0 && pomo.running) stt0.textContent = MODES[pomo.mode].label + '中';
 
     paintPomo();
 
@@ -481,12 +518,15 @@
     $('#pomoSkip').addEventListener('click', function () {
       pomo.running = false;
       clearInterval(window.__pomoTimer);
-      nextMode(true);
+      nextMode();
     });
 
     $('#pomoNoise').addEventListener('click', function () {
       toggleNoise($('#pomoNoise'));
     });
+
+    var nb = $('#pomoNoise');
+    if (nb) nb.textContent = noise.on ? '背景音 · 开' : '背景音 · 关';
   }
 
   /* 白噪音（雨声感），不依赖任何外部音频文件 */
@@ -559,24 +599,21 @@
           A.persist();
         }
         beep();
-        nextMode(false);
+        nextMode();
         return;
       }
       paintPomo();
     }, 1000);
   }
 
-  function nextMode(skip) {
-    var order = ['focus', 'short', 'focus', 'short', 'focus', 'short', 'focus', 'long'];
-    var idx = pomo.round % order.length;
-    var next = order[idx];
-
-    if (pomo.mode === 'focus' && !skip) {
-      next = (pomo.round % 4 === 0 && pomo.round > 0) ? 'long' : 'short';
-    } else if (pomo.mode !== 'focus') {
+  function nextMode() {
+    var next;
+    if (pomo.mode === 'focus') {
+      next = (pomo.round > 0 && pomo.round % 4 === 0) ? 'long' : 'short';
+    } else {
       next = 'focus';
+      if (pomo.mode === 'long') pomo.round = 0; /* 长休息结束，轮次重来 */
     }
-
     setMode(next);
     paintPomo();
   }
@@ -593,7 +630,14 @@
     if (arc) arc.setAttribute('stroke-dashoffset', String(703.7 * (1 - pct)));
 
     var r = $('#pomoRound');
-    if (r) r.textContent = '第 ' + pomo.round + ' / 4 轮';
+    if (r) r.textContent = '第 ' + Math.min(pomo.round, 4) + ' / 4 轮';
+    var dots = $('#pomoDots');
+    if (dots) {
+      var n = Math.min(pomo.round, 4);
+      var html = '';
+      for (var i = 0; i < 4; i++) html += '<i class="' + (i < n ? 'on' : '') + '"></i>';
+      dots.innerHTML = html;
+    }
     var cnt = $('#pomoCount');
     if (cnt) cnt.textContent = String(db.pomo.count);
     var mn = $('#pomoMin');
