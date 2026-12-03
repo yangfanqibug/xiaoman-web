@@ -645,3 +645,8 @@ body.web .winbtns { display: none; }
   margin-top: 6px; padding: 7px 16px; border-radius: 999px;
   background: var(--accent-soft); color: var(--accent); font-size: 12px; cursor: default;
 }
+.wo-hint {
+  display: flex; align-items: center; justify-content: center;
+  height: 100%; padding: 16px; font-size: 11.5px; color: var(--faint);
+  text-align: center; line-height: 1.7;
+}

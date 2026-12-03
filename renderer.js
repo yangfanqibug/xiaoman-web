@@ -323,12 +323,18 @@ window.App = (function () {
 
     /* 常用应用 */
     var apps = el('div', 'wo-card c-apps');
-    apps.innerHTML = '<div class="wo-head"><h5>常 用 应 用</h5></div><div class="app-mini" id="woApps"></div>';
+    apps.innerHTML = '<div class="wo-head"><h5>常 用 应 用</h5></div>' +
+      (window.api && window.api.listApps
+        ? '<div class="app-mini" id="woApps"></div>'
+        : '<div class="wo-hint">桌面版里显示，点一下直接打开</div>');
     grid.appendChild(apps);
 
     /* 最近文件 */
     var recent = el('div', 'wo-card c-recent');
-    recent.innerHTML = '<div class="wo-head"><h5>最 近 文 件</h5></div><div class="recent-list" id="woRecent"></div>';
+    recent.innerHTML = '<div class="wo-head"><h5>最 近 文 件</h5></div>' +
+      (window.api && window.api.listPlaces
+        ? '<div class="recent-list" id="woRecent"></div>'
+        : '<div class="wo-hint">桌面版里显示，桌面最近改动的东西</div>');
     grid.appendChild(recent);
 
     c.appendChild(grid);
